@@ -68,7 +68,7 @@ namespace MDWMBlurGlassExt
 		{
 			if (count)
 			{
-				*count = static_cast<UINT>(m_effectSources.size());
+				*count = static_cast<UINT>(m_properties.size());
 				return S_OK;
 			}
 

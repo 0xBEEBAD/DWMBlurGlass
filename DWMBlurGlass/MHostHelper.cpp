@@ -321,11 +321,10 @@ namespace MDWMBlurGlass
 				g_udwmFunCount++;
 		}
 
-		std::wstring symPath = L"SRV*" + Utils::GetCurrentDir() + L"\\data\\symbols";
-		HRESULT hr = g_symResolver.Walk(L"dwmcore.dll", "*!*", symPath, SymCallback_Dwmcore);
+		HRESULT hr = g_symResolver.Walk(L"dwmcore.dll", "*!*", SymCallback_Dwmcore);
 		if (FAILED(hr))
 			return false;
-		hr = g_symResolver.Walk(L"uDwm.dll", "*!*", symPath, SymCallback_uDwm);
+		hr = g_symResolver.Walk(L"uDwm.dll", "*!*", SymCallback_uDwm);
 		return SUCCEEDED(hr);
 	}
 

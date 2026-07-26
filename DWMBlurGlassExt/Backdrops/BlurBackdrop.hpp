@@ -3,6 +3,7 @@
 #include "../Effects/GaussianBlurEffect.hpp"
 #include "../Effects/ColorSourceEffect.hpp"
 #include "../Effects/OpacityEffect.hpp"
+#include "../Effects/CompositeEffect.hpp"
 
 namespace MDWMBlurGlassExt::BlurBackdrop
 {

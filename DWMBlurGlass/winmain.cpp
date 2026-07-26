@@ -16,6 +16,7 @@
  * If not, see <https://www.gnu.org/licenses/lgpl-3.0.html>.
 */
 #include "framework.h"
+#include <shellapi.h>
 #include "UIManager.h"
 #include "MainWindow.h"
 #include "Helper/Helper.h"
@@ -65,7 +66,15 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance,
 		}
 	}
 
-	if(lpCmdLine && _wcsicmp(lpCmdLine, L"runhost") == 0)
+	int argumentCount{};
+	LPWSTR* arguments{ CommandLineToArgvW(GetCommandLineW(), &argumentCount) };
+	bool runHost{ arguments && argumentCount > 1 && _wcsicmp(arguments[1], L"runhost") == 0 };
+	if (arguments)
+	{
+		LocalFree(arguments);
+	}
+
+	if(runHost)
 	{
 		HANDLE hObject = CreateMutexW(nullptr, FALSE, L"_DWMBlurGlass_host_");
 		if (GetLastError() == ERROR_ALREADY_EXISTS)

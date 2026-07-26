@@ -12,6 +12,7 @@ namespace MDWMBlurGlassExt
 		static inline float s_parallaxIntensity{ 0.1f };
 		static inline float s_intensity{ 0.f };
 		static inline wg::SizeInt32 s_surfaceSize{};
+		static inline uint64_t s_surfaceGeneration{};
 
 		DWM::CTopLevelWindow* m_window{ nullptr };
 		DWM::CWindowData* m_data{ nullptr };
@@ -25,6 +26,7 @@ namespace MDWMBlurGlassExt
 		float m_parallaxIntensity{ 0.f };
 		float m_intensity{ 0.f };
 		wfn::float3 m_offsetToWindow{};
+		uint64_t m_surfaceGeneration{};
 		bool m_forceUpdate{ false };
 		bool m_offsetChanged{ false };
 		bool m_visible{ true };
@@ -49,6 +51,7 @@ namespace MDWMBlurGlassExt
 			m_brush.HorizontalAlignmentRatio(0.f);
 			m_brush.VerticalAlignmentRatio(0.f);
 			m_brush.Surface(s_reflectionSurface);
+			m_surfaceGeneration = s_surfaceGeneration;
 			m_brush.BitmapInterpolationMode(wuc::CompositionBitmapInterpolationMode::Linear);
 			m_visual = compositor.CreateSpriteVisual();
 			m_visual.Brush(m_brush);
@@ -107,6 +110,12 @@ namespace MDWMBlurGlassExt
 			}
 
 			EnsureGlassSurface();
+			if (m_surfaceGeneration != s_surfaceGeneration)
+			{
+				m_brush.Surface(s_reflectionSurface);
+				m_surfaceGeneration = s_surfaceGeneration;
+				m_forceUpdate = true;
+			}
 
 			RECT windowRect{};
 			THROW_HR_IF_NULL(E_INVALIDARG, m_window->GetActualWindowRect(&windowRect, false, true, false));
@@ -152,13 +161,11 @@ namespace MDWMBlurGlassExt
 
 			if (scallingChanged)
 			{
-				m_brush.Scale(
-					winrt::Windows::Foundation::Numerics::float2
-					{
-						(static_cast<float>(wil::rect_width(m_monitorRect)) / static_cast<float>(m_surfaceSize.Width)) + 0.01f,
-						(static_cast<float>(wil::rect_height(m_monitorRect)) / static_cast<float>(m_surfaceSize.Height)) + 0.01f
-					}
-				);
+				auto scale = (std::max)(
+					static_cast<float>(wil::rect_width(m_monitorRect)) / static_cast<float>(m_surfaceSize.Width),
+					static_cast<float>(wil::rect_height(m_monitorRect)) / static_cast<float>(m_surfaceSize.Height)
+				) + 0.01f;
+				m_brush.Scale({ scale, scale });
 			}
 			if (m_offsetChanged)
 			{
@@ -170,7 +177,7 @@ namespace MDWMBlurGlassExt
 					offset =
 					{
 						-static_cast<float>((windowRect.left - mi.rcMonitor.left) + (!IsZoomed(hwnd) ? m_offsetToWindow.x : 0)) * (1.f - m_parallaxIntensity),
-						-static_cast<float>((windowRect.top - mi.rcMonitor.top) + (!IsZoomed(hwnd) ? m_offsetToWindow.y : 0)),
+						-static_cast<float>((windowRect.top - mi.rcMonitor.top) + (!IsZoomed(hwnd) ? m_offsetToWindow.y : 0)) * (1.f - m_parallaxIntensity),
 					};
 				}
 				else
@@ -178,10 +185,11 @@ namespace MDWMBlurGlassExt
 					offset =
 					{
 						static_cast<float>((windowRect.right - mi.rcMonitor.right) - (!IsZoomed(hwnd) ? m_offsetToWindow.x : 0)) * (1.f - m_parallaxIntensity),
-						-static_cast<float>((windowRect.top - mi.rcMonitor.top) + (!IsZoomed(hwnd) ? m_offsetToWindow.y : 0)),
+						-static_cast<float>((windowRect.top - mi.rcMonitor.top) + (!IsZoomed(hwnd) ? m_offsetToWindow.y : 0)) * (1.f - m_parallaxIntensity),
 					};
 				}
 				m_brush.Offset(offset);
+				m_offsetChanged = false;
 			}
 		}
 		CATCH_LOG_RETURN()
@@ -276,6 +284,7 @@ namespace MDWMBlurGlassExt
 					wgd::DirectXPixelFormat::B8G8R8A8UIntNormalized,
 					wgd::DirectXAlphaMode::Premultiplied
 				);
+				++s_surfaceGeneration;
 			}
 			else
 			{

@@ -69,8 +69,8 @@ namespace MDWMBlurGlassExt
 
 	void CCompositedBackdropVisual::HandleChanges() try
 	{
-		wil::unique_hrgn compositedRgn{ CompositeNewBackdropRegion() };
-		if (!EqualRgn(m_compositedRgn.get(), compositedRgn.get()))
+		HRGN compositedRgn{ CompositeNewBackdropRegion() };
+		if (!EqualRgn(m_compositedRgn.get(), compositedRgn))
 		{
 			OnBackdropRegionChanged(compositedRgn);
 		}
@@ -90,9 +90,9 @@ namespace MDWMBlurGlassExt
 		}
 	}
 
-	void CCompositedBackdropVisual::OnBackdropRegionChanged(wil::unique_hrgn& newBackdropRegion)
+	void CCompositedBackdropVisual::OnBackdropRegionChanged(HRGN newBackdropRegion)
 	{
-		m_compositedRgn = std::move(newBackdropRegion);
+		CopyRgn(m_compositedRgn.get(), newBackdropRegion);
 
 		bool isVisible{};
 		RECT regionBox{};
@@ -253,11 +253,14 @@ namespace MDWMBlurGlassExt
 
 				m_waitingForAnimationCompleteBatch = compositor.CreateScopedBatch(wuc::CompositionBatchTypes::Animation);
 				{
-					auto strongThis{ get_strong() };
-					auto handler = [strongThis](auto sender, auto args)
+					auto weakThis{ get_weak() };
+					auto handler = [weakThis](auto sender, auto args)
 						{
-							strongThis->CancelAnimationCompleteWait();
-							strongThis->m_spriteVisual.Brush(strongThis->m_backdropBrush);
+							if (auto strongThis{ weakThis.get() })
+							{
+								strongThis->CancelAnimationCompleteWait();
+								strongThis->m_spriteVisual.Brush(strongThis->m_backdropBrush);
+							}
 						};
 
 					crossfadeBrush.StartAnimation(L"Crossfade.Weight", CreateCrossFadeAnimation(compositor,
@@ -310,39 +313,40 @@ namespace MDWMBlurGlassExt
 		return g_configData.extendBorder || m_data->IsFrameExtendedIntoClientAreaLRB();
 	}
 
-	wil::unique_hrgn CCompositedBackdropVisual::CompositeNewBackdropRegion() const
+	HRGN CCompositedBackdropVisual::CompositeNewBackdropRegion()
 	{
-		wil::unique_hrgn compositedRgn{ CreateRectRgn(0, 0, 0, 0) };
-		wil::unique_hrgn nonClientRgn{ CreateRectRgn(0, 0, 0, 0) };
-		wil::unique_hrgn realClientBlurRgn{ CreateRectRgn(0, 0, 0, 0) };
-		wil::unique_hrgn captionRgn{ CreateRectRgnIndirect(&m_captionRect) };
-		wil::unique_hrgn windowRgn{ CreateRectRgnIndirect(&m_windowRect) };
+		SetRectRgn(m_compositingRgn.get(), 0, 0, 0, 0);
+		SetRectRgn(m_nonClientRgn.get(), 0, 0, 0, 0);
+		SetRectRgn(m_realClientBlurRgn.get(), 0, 0, 0, 0);
+		SetRectRgn(m_captionRgn.get(), m_captionRect.left, m_captionRect.top, m_captionRect.right, m_captionRect.bottom);
+		SetRectRgn(m_windowRgn.get(), m_windowRect.left, m_windowRect.top, m_windowRect.right, m_windowRect.bottom);
 
 		auto includedBorder{ DoesBorderParticipateInBackdropRegion() };
-		CombineRgn(nonClientRgn.get(), captionRgn.get(), includedBorder ? m_borderRgn.get() : nullptr, includedBorder ? RGN_OR : RGN_COPY);
+		CombineRgn(m_nonClientRgn.get(), m_captionRgn.get(), includedBorder ? m_borderRgn.get() : nullptr, includedBorder ? RGN_OR : RGN_COPY);
 		// DwmEnableBlurBehind
 		if (m_clientBlurRgn)
 		{
-			CopyRgn(realClientBlurRgn.get(), m_clientBlurRgn.get());
+			CopyRgn(m_realClientBlurRgn.get(), m_clientBlurRgn.get());
 			auto clientOffset{ GetClientAreaOffset() };
-			OffsetRgn(realClientBlurRgn.get(), clientOffset.x, clientOffset.y);
-			CombineRgn(compositedRgn.get(), compositedRgn.get(), realClientBlurRgn.get(), RGN_OR);
+			OffsetRgn(m_realClientBlurRgn.get(), clientOffset.x, clientOffset.y);
+			CombineRgn(m_compositingRgn.get(), m_compositingRgn.get(), m_realClientBlurRgn.get(), RGN_OR);
 		}
 		if (m_kind != CompositedBackdropKind::Accent)
 		{
-			CombineRgn(compositedRgn.get(), compositedRgn.get(), nonClientRgn.get(), RGN_OR);
+			CombineRgn(m_compositingRgn.get(), m_compositingRgn.get(), m_nonClientRgn.get(), RGN_OR);
 			if (m_kind == CompositedBackdropKind::SystemBackdrop)
 			{
-				CombineRgn(compositedRgn.get(), compositedRgn.get(), windowRgn.get(), RGN_OR);
+				CombineRgn(m_compositingRgn.get(), m_compositingRgn.get(), m_windowRgn.get(), RGN_OR);
 			}
 		}
 		else
 		{
-			CombineRgn(compositedRgn.get(), compositedRgn.get(), windowRgn.get(), RGN_OR);
+			CombineRgn(m_compositingRgn.get(), m_compositingRgn.get(), m_windowRgn.get(), RGN_OR);
 			if (m_accentRect)
 			{
-				wil::unique_hrgn accentRgn{ CreateRectRgnIndirect(&m_accentRect.value()) };
-				CombineRgn(compositedRgn.get(), compositedRgn.get(), accentRgn.get(), RGN_AND);
+				auto& accentRect{ m_accentRect.value() };
+				SetRectRgn(m_accentRgn.get(), accentRect.left, accentRect.top, accentRect.right, accentRect.bottom);
+				CombineRgn(m_compositingRgn.get(), m_compositingRgn.get(), m_accentRgn.get(), RGN_AND);
 			}
 
 			if (
@@ -350,12 +354,12 @@ namespace MDWMBlurGlassExt
 				m_data->GetAccentPolicy()->IsGdiRegionRespected()
 				)
 			{
-				CombineRgn(compositedRgn.get(), compositedRgn.get(), m_gdiWindowRgn.get(), RGN_AND);
+				CombineRgn(m_compositingRgn.get(), m_compositingRgn.get(), m_gdiWindowRgn.get(), RGN_AND);
 			}
 		}
-		CombineRgn(compositedRgn.get(), compositedRgn.get(), windowRgn.get(), RGN_AND);
+		CombineRgn(m_compositingRgn.get(), m_compositingRgn.get(), m_windowRgn.get(), RGN_AND);
 
-		return compositedRgn;
+		return m_compositingRgn.get();
 	}
 
 	CCompositedBackdropVisual::CCompositedBackdropVisual(DWM::CTopLevelWindow* window) :
@@ -366,6 +370,12 @@ namespace MDWMBlurGlassExt
 	{
 		m_borderRgn.reset(CreateRectRgn(0, 0, 0, 0));
 		m_compositedRgn.reset(CreateRectRgn(0, 0, 0, 0));
+		m_compositingRgn.reset(CreateRectRgn(0, 0, 0, 0));
+		m_nonClientRgn.reset(CreateRectRgn(0, 0, 0, 0));
+		m_realClientBlurRgn.reset(CreateRectRgn(0, 0, 0, 0));
+		m_captionRgn.reset(CreateRectRgn(0, 0, 0, 0));
+		m_windowRgn.reset(CreateRectRgn(0, 0, 0, 0));
+		m_accentRgn.reset(CreateRectRgn(0, 0, 0, 0));
 
 		OnDeviceLost();
 		OnBackdropKindUpdated(CustomBackdrop::GetActualBackdropKind(window));
@@ -390,6 +400,20 @@ namespace MDWMBlurGlassExt
 
 	void CCompositedBackdropVisual::SetClientBlurRegion(HRGN region)
 	{
+		if (!region)
+		{
+			if (!m_clientBlurRgn)
+			{
+				return;
+			}
+			m_clientBlurRgn.reset();
+			m_backdropDataChanged = true;
+			return;
+		}
+		if (m_clientBlurRgn && EqualRgn(m_clientBlurRgn.get(), region))
+		{
+			return;
+		}
 		if (!m_clientBlurRgn)
 		{
 			m_clientBlurRgn.reset(CreateRectRgn(0, 0, 0, 0));
@@ -400,12 +424,22 @@ namespace MDWMBlurGlassExt
 
 	void CCompositedBackdropVisual::SetCaptionRegion(HRGN region)
 	{
-		GetRgnBox(region, &m_captionRect);
+		RECT captionRect{};
+		GetRgnBox(region, &captionRect);
+		if (EqualRect(&m_captionRect, &captionRect))
+		{
+			return;
+		}
+		m_captionRect = captionRect;
 		m_backdropDataChanged = true;
 	}
 
 	void CCompositedBackdropVisual::SetBorderRegion(HRGN region)
 	{
+		if (EqualRgn(m_borderRgn.get(), region))
+		{
+			return;
+		}
 		CopyRgn(m_borderRgn.get(), region);
 		m_backdropDataChanged = true;
 	}
@@ -414,11 +448,19 @@ namespace MDWMBlurGlassExt
 	{
 		if (lprc)
 		{
+			if (m_accentRect && EqualRect(&m_accentRect.value(), lprc))
+			{
+				return;
+			}
 			m_accentRect = *lprc;
 			m_gdiWindowRgn.reset();
 		}
-		else if (m_accentRect.has_value())
+		else
 		{
+			if (!m_accentRect.has_value())
+			{
+				return;
+			}
 			m_accentRect = std::nullopt;
 			if (m_kind == CompositedBackdropKind::Accent)
 			{
@@ -440,6 +482,10 @@ namespace MDWMBlurGlassExt
 	{
 		if (region)
 		{
+			if (m_gdiWindowRgn && EqualRgn(m_gdiWindowRgn.get(), region))
+			{
+				return;
+			}
 			if (!m_gdiWindowRgn)
 			{
 				m_gdiWindowRgn.reset(CreateRectRgn(0, 0, 0, 0));
@@ -447,8 +493,12 @@ namespace MDWMBlurGlassExt
 			CopyRgn(m_gdiWindowRgn.get(), region);
 			m_accentRect = std::nullopt;
 		}
-		else if (m_gdiWindowRgn)
+		else
 		{
+			if (!m_gdiWindowRgn)
+			{
+				return;
+			}
 			m_gdiWindowRgn.reset();
 			m_accentRect = std::nullopt;
 		}

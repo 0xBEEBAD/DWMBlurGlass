@@ -17,7 +17,7 @@ BOOL APIENTRY DllMain( HMODULE hModule,
         	if (!MDWMBlurGlassExt::Startup())
 			{
 				MDWMBlurGlassExt::CloseNotifyThread();
-				FreeLibrary(hModule);
+				FreeLibraryAndExitThread(hModule, 0);
 			}
             MDWMBlurGlassExt::CreateNotifyThread();
         }).detach();

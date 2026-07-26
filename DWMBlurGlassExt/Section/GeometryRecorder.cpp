@@ -7,8 +7,8 @@ namespace MDWMBlurGlassExt::GeometryRecorder
 	using namespace MDWMBlurGlass;
 
 	std::atomic_bool g_startup = false;
-	size_t g_captureRef{ 0 };
-	std::unordered_map<DWM::CBaseGeometryProxy*, wil::unique_hrgn> g_geometryMap{};
+	thread_local size_t g_captureRef{ 0 };
+	thread_local std::unordered_map<DWM::CBaseGeometryProxy*, wil::unique_hrgn> g_geometryMap{};
 
 	MinHook g_funResourceHelper_CreateGeometryFromHRGN
 	{
@@ -36,7 +36,13 @@ namespace MDWMBlurGlassExt::GeometryRecorder
 
 	void RecordGeometry(DWM::CBaseGeometryProxy* geometry, HRGN region)
 	{
-		g_geometryMap.insert_or_assign(geometry, std::move(wil::unique_hrgn{ region }));
+		wil::unique_hrgn ownedRegion{ region };
+		if (!g_captureRef)
+		{
+			return;
+		}
+
+		g_geometryMap.insert_or_assign(geometry, std::move(ownedRegion));
 	}
 
 	void Attach()
@@ -153,7 +159,7 @@ namespace MDWMBlurGlassExt::GeometryRecorder
 	{
 		HRESULT hr{ g_funCRgnGeometryProxy_Update.call_org(This, lprc, count) };
 
-		if (SUCCEEDED(hr))
+		if (SUCCEEDED(hr) && g_captureRef)
 		{
 			if (lprc && count)
 			{

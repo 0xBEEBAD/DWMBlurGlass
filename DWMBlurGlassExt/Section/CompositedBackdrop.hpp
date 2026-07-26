@@ -60,6 +60,12 @@ namespace MDWMBlurGlassExt
 		RECT m_windowRect{};
 		std::optional<RECT> m_accentRect{ std::nullopt };
 		wil::unique_hrgn m_compositedRgn{ nullptr };
+		wil::unique_hrgn m_compositingRgn{ nullptr };
+		wil::unique_hrgn m_nonClientRgn{ nullptr };
+		wil::unique_hrgn m_realClientBlurRgn{ nullptr };
+		wil::unique_hrgn m_captionRgn{ nullptr };
+		wil::unique_hrgn m_windowRgn{ nullptr };
+		wil::unique_hrgn m_accentRgn{ nullptr };
 		wuc::CompositionPathGeometry m_pathGeometry{ nullptr };
 	
 		HRESULT InitializeVisual() override;
@@ -68,14 +74,14 @@ namespace MDWMBlurGlassExt
 		void OnDeviceLost();
 		void HandleChanges();
 		void OnBackdropKindUpdated(CompositedBackdropKind kind);
-		void OnBackdropRegionChanged(wil::unique_hrgn& newBackdropRegion);
+		void OnBackdropRegionChanged(HRGN newBackdropRegion);
 		void OnBackdropBrushUpdated();
 		void OnBackdropBrushChanged();
 		void CancelAnimationCompleteWait();
 
 		POINT GetClientAreaOffset() const;
 		bool DoesBorderParticipateInBackdropRegion() const;
-		wil::unique_hrgn CompositeNewBackdropRegion() const;
+		HRGN CompositeNewBackdropRegion();
 
 		DWM::CTopLevelWindow* GetSrcWindow() const
 		{
